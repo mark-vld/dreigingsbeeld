@@ -32,17 +32,15 @@ FEEDS = {
     "computable.nl": ["https://www.computable.nl/rss", "https://www.computable.nl/rss.xml", "https://www.computable.nl/feed/"],
     "nos.nl": "https://feeds.nos.nl/nosnieuwstech",
     "ncsc.nl": "https://feeds.ncsc.nl/nieuws.rss",
-    # nationale CSIRTs: CCB (België) voor actief misbruik, DIVD voor kwetsbare systemen in Nederland
-    "ccb.belgium.be": ["https://ccb.belgium.be/advisories/rss.xml", "https://ccb.belgium.be/en/advisories/rss.xml", "https://ccb.belgium.be/rss.xml", "https://ccb.belgium.be/advisories/feed"],
+    # DIVD: kwetsbare systemen in Nederland
     "csirt.divd.nl": "https://csirt.divd.nl/feed.xml",
-    # alleen als bron voor incidenten (het dashboard telt deze niet mee als vakmedia)
-    "dutchitleaders.nl": ["https://www.dutchitleaders.nl/feed.rss", "https://www.executive-people.nl/rss/news.rss", "http://www.executive-people.nl/rss/news.rss", "https://www.dutchitleaders.nl/rss/news.rss"],
-    "dutchitchannel.nl": ["https://www.dutchitchannel.nl/feed.rss", "https://www.dutchitchannel.nl/rss/news.rss", "http://www.dutchitchannel.nl/rss/news.rss"],
-    "cybernews.com": "https://cybernews.com/feed/",
     "bleepingcomputer.com": "https://www.bleepingcomputer.com/feed/",
 }
+# Dutch IT Channel weigert verzoeken vanaf GitHub (403); daarom via de RSS zoekfunctie van Google News, alleen deze site
+GNEWS = {
+    "dutchitchannel.nl": "site:dutchitchannel.nl (datalek OR hack OR gehackt OR cyberaanval OR cyberincident OR ransomware OR getroffen OR ddos)",
+}
 GDELT = {
-    "incidenten": "(hack OR hackers OR datalek OR ransomware OR cyberaanval OR ddos OR phishing OR gehackt OR cyberincident OR kwetsbaarheid OR lek OR zero-day OR noodpatch OR \"offline gehaald\") sourcecountry:netherlands",
     "soevereiniteit": '("CLOUD Act" OR soevereiniteit OR "digitale autonomie" OR "digitale soevereiniteit" OR exportbeperking OR exportcontrole OR "Amerikaanse sancties" OR "Europese cloud") sourcecountry:netherlands',
 }
 
@@ -235,6 +233,15 @@ def rss(url, domain):
         out.append({"title": strip(d["title"].text if "title" in d else ""), "link": link,
                     "date": iso(parse_date(date)), "desc": strip(desc)[:400], "domain": domain})
     return [i for i in out if age_days(i["date"]) <= 30]
+
+
+def gnews(q, domain, days=14):
+    url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(f"{q} when:{days}d") + "&hl=nl&gl=NL&ceid=NL:nl"
+    out = []
+    for it in rss(url, domain):
+        it["title"] = re.sub(r"\s+[-–]\s+[^-–]{2,60}$", "", it.get("title", "")).strip()   # Google zet " - Bronnaam" achter de kop
+        out.append(it)
+    return out
 
 
 def gdelt(q, days=30):
@@ -530,11 +537,15 @@ def main():
     for dom, url in FEEDS.items():
         news += run(f"RSS {dom}", lambda u=url, d=dom: rss(u, d), [])
 
+    for dom, q in GNEWS.items():
+        news += run(f"Google News {dom}", lambda q=q, d=dom: gnews(q, d), [])
+
     g = {}
     for i, (k, q) in enumerate(GDELT.items()):
         if i:
             time.sleep(30)
         g[k] = run(f"GDELT {k}", lambda q=q: gdelt(q), [])
+    g.setdefault("incidenten", [])
     data["gdeltIncidenten"] = g["incidenten"]
     g["nieuws"], g["kwetsbaarheden"] = [], g["incidenten"]
     data["soevereiniteit"] = dedup(g["soevereiniteit"])
