@@ -31,6 +31,9 @@ FEEDS = {
     "computable.nl": ["https://www.computable.nl/rss", "https://www.computable.nl/rss.xml", "https://www.computable.nl/feed/"],
     "nos.nl": "https://feeds.nos.nl/nosnieuwstech",
     "ncsc.nl": "https://feeds.ncsc.nl/nieuws.rss",
+    # nationale CSIRTs: CCB (België) voor actief misbruik, DIVD voor kwetsbare systemen in Nederland
+    "ccb.belgium.be": ["https://ccb.belgium.be/advisories/rss.xml", "https://ccb.belgium.be/en/advisories/rss.xml", "https://ccb.belgium.be/rss.xml", "https://ccb.belgium.be/advisories/feed"],
+    "csirt.divd.nl": "https://csirt.divd.nl/feed.xml",
     # alleen als bron voor incidenten (het dashboard telt deze niet mee als vakmedia)
     "dutchitleaders.nl": ["https://www.dutchitleaders.nl/rss", "https://www.dutchitleaders.nl/feed", "https://www.dutchitleaders.nl/rss.xml"],
     "dutchitchannel.nl": ["https://www.dutchitchannel.nl/rss", "https://www.dutchitchannel.nl/feed", "https://www.dutchitchannel.nl/rss.xml"],
@@ -382,6 +385,8 @@ def opkomend(items, ncsc_items, window=7):
         if it.get("domain") == "ncsc.nl" and age_days(it.get("date")) <= window and THREAT.search(it.get("title", "")):
             key = re.sub(r"\s*[-:–]\s*(update nu|patch nu|bereid je voor.*|patches beschikbaar.*)$", "", it["title"], flags=re.I).strip()
             add("NCSC: " + key[:80], "ncsc", it)
+        elif it.get("domain") == "ccb.belgium.be" and age_days(it.get("date")) <= window and re.search(r"actively exploited|actief misbruik|exploitée activement", it.get("title", ""), re.I):
+            add("NCSC: " + it["title"][:80], "ncsc", it)
     out = []
     for g in groups.values():
         doms = sorted({i.get("domain", "") for i in g["items"]})
