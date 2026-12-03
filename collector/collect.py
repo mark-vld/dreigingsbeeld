@@ -31,6 +31,9 @@ FEEDS = {
     "computable.nl": ["https://www.computable.nl/rss", "https://www.computable.nl/rss.xml", "https://www.computable.nl/feed/"],
     "nos.nl": "https://feeds.nos.nl/nosnieuwstech",
     "ncsc.nl": "https://feeds.ncsc.nl/nieuws.rss",
+    # alleen als bron voor incidenten (het dashboard telt deze niet mee als vakmedia)
+    "dutchitleaders.nl": ["https://www.dutchitleaders.nl/rss", "https://www.dutchitleaders.nl/feed", "https://www.dutchitleaders.nl/rss.xml"],
+    "dutchitchannel.nl": ["https://www.dutchitchannel.nl/rss", "https://www.dutchitchannel.nl/feed", "https://www.dutchitchannel.nl/rss.xml"],
     "cybernews.com": "https://cybernews.com/feed/",
     "bleepingcomputer.com": "https://www.bleepingcomputer.com/feed/",
 }
@@ -345,7 +348,7 @@ STOP = {"powershell", "sharepoint", "openai", "chatgpt", "github", "gitlab", "li
         "airdrop", "bitlocker", "sonicwall", "crowdstrike", "cloudflare", "servicenow", "workday", "salesforce", "mastodon",
         "bluesky", "telegram", "signal", "zivver", "topdesk", "notubiz", "datalekt", "ransomware", "phishing", "malware",
         "digid", "mijnoverheid", "eherkenning", "ideal", "postnl", "youtube", "iprox", "openai", "nvidia", "amazon", "linux"}
-THREAT = re.compile(r"lek|kwetsbaar|vulnerab|exploit|zero.day|aanval|attack|patch|cve-|hack|ransomware|offline|misbruik|flaw|bug|rce", re.I)
+THREAT = re.compile(r"lek|kwetsbaar|vulnerab|exploit|zero.day|aanval|attack|patch|cve-|hack|ransomware|offline|misbruik|flaw|bug|rce|incident|getroffen|gestolen|ingezien|ddos|phishing|breach", re.I)
 
 
 REFLECT = re.compile(r"\bminister|staatssecretaris|kamerleden|kamervragen|tweede kamer|\bzegt\b|\bsays\b|verwacht|in de toekomst|toekomst|lessen|terugblik|evaluatie|opinie|column|achtergrond|podcast|interview|onderzoek naar|rapport|\bopinion\b|lessons|looking back", re.I)
