@@ -35,8 +35,8 @@ FEEDS = {
     "ccb.belgium.be": ["https://ccb.belgium.be/advisories/rss.xml", "https://ccb.belgium.be/en/advisories/rss.xml", "https://ccb.belgium.be/rss.xml", "https://ccb.belgium.be/advisories/feed"],
     "csirt.divd.nl": "https://csirt.divd.nl/feed.xml",
     # alleen als bron voor incidenten (het dashboard telt deze niet mee als vakmedia)
-    "dutchitleaders.nl": ["https://www.dutchitleaders.nl/rss", "https://www.dutchitleaders.nl/feed", "https://www.dutchitleaders.nl/rss.xml"],
-    "dutchitchannel.nl": ["https://www.dutchitchannel.nl/rss", "https://www.dutchitchannel.nl/feed", "https://www.dutchitchannel.nl/rss.xml"],
+    "dutchitleaders.nl": ["https://www.dutchitleaders.nl/feed.rss", "https://www.executive-people.nl/rss/news.rss", "http://www.executive-people.nl/rss/news.rss", "https://www.dutchitleaders.nl/rss/news.rss"],
+    "dutchitchannel.nl": ["https://www.dutchitchannel.nl/feed.rss", "https://www.dutchitchannel.nl/rss/news.rss", "http://www.dutchitchannel.nl/rss/news.rss"],
     "cybernews.com": "https://cybernews.com/feed/",
     "bleepingcomputer.com": "https://www.bleepingcomputer.com/feed/",
 }
