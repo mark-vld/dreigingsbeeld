@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 OUT = os.path.join(os.path.dirname(__file__), "..", "site")
 PAGES_URL = os.environ.get("PAGES_URL", "").rstrip("/")
 UA = {"User-Agent": "Mozilla/5.0 (compatible; threat-feed-collector/1.0)"}
+BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36", "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8"}
 NOW = datetime.now(timezone.utc)
 STATUS = {}
 
@@ -47,10 +48,10 @@ GDELT = {
 
 
 # ---------- hulpfuncties ----------
-def get(url, timeout=30, raw=False, tries=2):
+def get(url, timeout=30, raw=False, tries=2, headers=None):
     for n in range(tries):
         try:
-            req = urllib.request.Request(url, headers=UA)
+            req = urllib.request.Request(url, headers=headers or UA)
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 data = r.read()
             return data if raw else data.decode("utf-8", "replace")
@@ -212,14 +213,15 @@ def datalekt(days=30, after_dt=None):
 
 def rss(url, domain):
     if isinstance(url, list):
-        err = None
+        errs = []
         for u in url:
             try:
                 return rss(u, domain)
             except Exception as e:  # noqa: BLE001
-                err = e
-        raise err
-    root = ET.fromstring(get(url, raw=True))
+                errs.append(f"{u.split('/', 3)[-1]}: {type(e).__name__} {e}"[:90])
+        raise RuntimeError(" | ".join(errs))
+    body = get(url, raw=True, headers=BROWSER).lstrip(b"\xef\xbb\xbf \t\r\n")   # sommige feeds beginnen met witruimte of BOM
+    root = ET.fromstring(body)
     out = []
     for it in root.iter():
         if it.tag.split("}")[-1] not in ("item", "entry"):
