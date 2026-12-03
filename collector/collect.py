@@ -236,29 +236,44 @@ def rss(url, domain):
 
 
 SOV_SITES = ["ibestuur.nl", "binnenlandsbestuur.nl", "computable.nl", "agconnect.nl", "dutchitchannel.nl", "tweakers.net",
-             "security.nl", "nos.nl", "rijksoverheid.nl", "tweedekamer.nl", "ncsc.nl", "aivd.nl", "digitaleoverheid.nl", "dnb.nl"]
-# Google matcht ook op de tekst van het artikel; de kop moet zelf over dreiging gaan
-SOV_THREAT = re.compile(r"cloud act|kill.?switch|afhankelijk|risico|dreig|afsluit|afgesloten|sanctie|uitval|storing|spionage|geopoliti|inmenging|toegang tot|inzage|exitstrategie|verbod|weggevallen|onbereikbaar|blokkade|geblokkeerd|chantage|machtsmiddel|kwetsbaar", re.I)
-# soevereiniteit alleen als dreiging: een soevereiniteitsterm EN een dreigingsterm
-SOV_Q = ('("digitale soevereiniteit" OR "digitale autonomie" OR "strategische autonomie" OR "CLOUD Act" OR "Amerikaanse cloud" '
-         'OR "Amerikaanse techbedrijven" OR "Amerikaanse leveranciers" OR exportcontrole OR exportbeperking OR "vendor lock-in" OR "kill switch") '
-         '(afhankelijk OR afhankelijkheid OR risico OR dreiging OR toegang OR afsluiten OR afgesloten OR sancties OR uitval OR spionage '
-         'OR geopolitiek OR "buitenlandse inmenging" OR exitstrategie OR verbod OR inzage) '
-         '(' + " OR ".join("site:" + d for d in SOV_SITES) + ')')
+             "security.nl", "nos.nl", "rijksoverheid.nl", "tweedekamer.nl", "ncsc.nl", "aivd.nl", "digitaleoverheid.nl", "dnb.nl",
+             "fd.nl", "nrc.nl", "volkskrant.nl", "trouw.nl", "nu.nl", "bnr.nl", "techzine.nl"]
+# losse, eenvoudige zoekvragen: Google geeft bij één lange vraag te weinig terug
+SOV_QUERIES = [
+    '"digitale soevereiniteit"', '"digitale autonomie"', '"CLOUD Act"',
+    'afhankelijkheid ("Amerikaanse cloud" OR "Amerikaanse techbedrijven" OR "Big Tech" OR Microsoft) overheid',
+    '("kill switch" OR "Amerikaanse sancties" OR exportcontrole) (Microsoft OR cloud OR chips OR software)',
+]
+# de kop moet over dreiging gaan: een soevereiniteitsterm plus een dreigingsterm, of een sterk signaal op zich
+SOV_T = re.compile(r"soeverein|autonomie|cloud act|amerikaans|microsoft|amazon|aws|azure|google|big tech|techgigant|techbedrijven|leverancier|"
+                   r"trump|verenigde staten|\bvs\b|china|chinees|chinese|huawei|europese cloud", re.I)
+SOV_THREAT = re.compile(r"afhankelijk|risico|dreig|afsluit|afgesloten|uitzetten|sanctie|uitval|storing|spionage|geopoliti|inmenging|"
+                        r"toegang|inzage|exitstrategie|verbod|weggevallen|onbereikbaar|blokkade|blokkeer|geblokkeerd|chantage|machtsmiddel|"
+                        r"kwetsbaar|bedreig|onveilig|gijzel|onafhankelijk|loskoppelen|kill.?switch", re.I)
+SOV_STRONG = re.compile(r"cloud act|kill.?switch|exportcontrole|exportbeperking|amerikaanse sancties", re.I)
 
 
 def gnews_sov(days=30):
-    url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(f"{SOV_Q} when:{days}d") + "&hl=nl&gl=NL&ceid=NL:nl"
-    root = ET.fromstring(get(url, raw=True, headers=BROWSER).lstrip(b"\xef\xbb\xbf \t\r\n"))
-    out = []
-    for it in root.iter("item"):
-        src = it.find("source")
-        dom = urllib.parse.urlparse(src.get("url", "")).netloc.replace("www.", "") if src is not None else "news.google.com"
-        title = re.sub(r"\s+[-–]\s+[^-–]{2,60}$", "", (it.findtext("title") or "")).strip()
-        out.append({"title": title, "link": it.findtext("link") or "", "date": iso(parse_date(it.findtext("pubDate") or "")),
-                    "desc": "", "domain": dom})
-    # Google houdt zich niet altijd aan site: en when:, dus hier zelf nog eens filteren
-    return [i for i in out if any(i["domain"].endswith(d) for d in SOV_SITES) and age_days(i["date"]) <= days and SOV_THREAT.search(i["title"])]
+    raw = []
+    for n, q in enumerate(SOV_QUERIES):
+        if n:
+            time.sleep(2)
+        url = "https://news.google.com/rss/search?q=" + urllib.parse.quote(f"{q} when:{days}d") + "&hl=nl&gl=NL&ceid=NL:nl"
+        root = ET.fromstring(get(url, raw=True, headers=BROWSER).lstrip(b"\xef\xbb\xbf \t\r\n"))
+        for it in root.iter("item"):
+            src = it.find("source")
+            dom = urllib.parse.urlparse(src.get("url", "")).netloc.replace("www.", "") if src is not None else "news.google.com"
+            title = re.sub(r"\s+[-–]\s+[^-–]{2,60}$", "", (it.findtext("title") or "")).strip()
+            raw.append({"title": title, "link": it.findtext("link") or "", "date": iso(parse_date(it.findtext("pubDate") or "")),
+                        "desc": "", "domain": dom})
+    raw = dedup(raw)
+    # Google houdt zich niet altijd aan site: en when:, dus hier zelf filteren
+    out = [i for i in raw if any(i["domain"].endswith(d) for d in SOV_SITES) and age_days(i["date"]) <= days
+           and (SOV_STRONG.search(i["title"]) or (SOV_T.search(i["title"]) and SOV_THREAT.search(i["title"])))]
+    print(f"  soevereiniteit: {len(raw)} gevonden, {len(out)} over na filter", flush=True)
+    for i in raw[:40]:
+        print(f"    {'+' if i in out else '-'} [{i['domain']}] {i['title'][:100]}", flush=True)
+    return out
 
 
 def gnews(q, domain, days=14):
