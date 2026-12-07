@@ -99,12 +99,94 @@ def run(name, fn, default):
     try:
         v = fn()
         STATUS[name] = {"ok": True, "n": len(v), "s": round(time.time() - t, 1)}
+        ds = [str(i.get("date") or i.get("dateAdded") or "") for i in v if isinstance(i, dict)]
+        ds = [d for d in ds if d and age_days(d) >= -1 and age_days(d) < 9000]   # geen datums in de toekomst of onleesbare datums
+        if ds:
+            STATUS[name]["nieuwste"] = max(ds)[:10]
         print(f"{name}: ok, {len(v)} items, {STATUS[name]['s']}s", flush=True)
         return v
     except Exception as e:  # noqa: BLE001
         STATUS[name] = {"ok": False, "err": f"{type(e).__name__}: {e}"[:200]}
         print(f"{name}: FOUT na {round(time.time() - t, 1)}s: {STATUS[name]['err']}", flush=True)
         return default
+
+
+def bronbewaking():
+    """Houdt per bron bij: mislukte runs op rij, laatste geslaagde run en de gebruikelijke opbrengst (mediaan).
+    Zo valt op als een bron stilletjes uitvalt of opdroogt."""
+    prev = {}
+    if PAGES_URL:
+        try:
+            prev = json.loads(get(PAGES_URL + "/bronnen.json", timeout=20))
+        except Exception:  # noqa: BLE001
+            prev = {}
+    now = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = {}
+    for name, st in STATUS.items():
+        if name == "Zelftest":
+            continue
+        p = prev.get(name) or {}
+        ns = list(p.get("ns") or [])
+        if st.get("ok"):
+            ns = (ns + [st.get("n", 0)])[-40:]
+            rec = {"fails": 0, "ok": now, "ns": ns}
+        else:
+            rec = {"fails": int(p.get("fails") or 0) + 1, "ok": p.get("ok"), "ns": ns}
+        out[name] = rec
+        st["fails"] = rec["fails"]
+        if rec["ok"]:
+            st["laatstOk"] = rec["ok"]
+        if len(ns) >= 5:
+            st["norm"] = sorted(ns)[len(ns) // 2]
+    with open(os.path.join(OUT, "bronnen.json"), "w", encoding="utf-8") as fh:
+        json.dump(out, fh, separators=(",", ":"))
+
+
+def zelftest():
+    """Vaste voorbeelden voor de filters in dit script. Een fout hier betekent dat een aanpassing iets anders heeft stukgemaakt."""
+    fout = []
+    def chk(naam, got, exp):
+        if got != exp:
+            fout.append(f"{naam}: verwacht {exp}, kreeg {got}")
+    sov = lambda t: bool(SOV_STRONG.search(t) or (SOV_T.search(t) and SOV_THREAT.search(t)))
+    for t, exp in [
+        ("Kabinet wil minder afhankelijk worden van Amerikaanse techbedrijven", True),
+        ("CLOUD Act blijft risico voor Nederlandse data", True),
+        ("Microsoft sluit ICC-aanklager af na sancties", True),
+        ("Gemeenten vrezen kill switch in Amerikaanse software", True),
+        ("Overheid zet koers naar meer digitale autonomie", False),
+        ("UvA-onderzoekers kritisch op EU-voorstel digitale autonomie", False),
+        ("Digitale autonomie vraagt meer precisie", False),
+        ("Gemeenten zoeken Europese cloud als alternatief", False),
+    ]:
+        chk("soevereiniteit | " + t, sov(t), exp)
+    for t, exp in [
+        ("Havenbedrijf Rotterdam getroffen door cyberincident, data personeel ingezien", True),
+        ("Hema waarschuwt klanten voor datalek bij externe leverancier", True),
+        ("Kritiek lek in NGINX laat aanvallers code uitvoeren", True),
+        ("Datashift benoemt nieuwe Country Director Nederland", False),
+    ]:
+        chk("archieffilter | " + t, bool(THREAT.search(t)), exp)
+    d = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    it = lambda t, dom: {"title": t, "desc": "", "link": "https://" + dom + "/" + str(abs(hash(t))), "domain": dom, "date": d}
+    keys = lambda items: {o["key"].lower() for o in opkomend(items, [])}
+    k = keys([it("PHP2Shell-lek actief misbruikt bij aanvallen", "security.nl"), it("Kritiek PHP2Shell lek treft webservers", "tweakers.net")])
+    chk("opkomend | naam in twee bronnen", "php2shell" in k, True)
+    k = keys([it("PHP2Shell-lek actief misbruikt bij aanvallen", "security.nl")])
+    chk("opkomend | naam in één bron", "php2shell" in k, False)
+    k = keys([it("Actief misbruik van kwetsbaarheid in Drupal core: update direct", "ncsc.nl")])
+    chk("opkomend | NCSC bericht alleen is genoeg", any(x.startswith("ncsc:") for x in k), True)
+    k = keys([it("Minister zegt dat PHP2Shell lek onder controle is", "security.nl"), it("Kamerleden willen debat over PHP2Shell lek", "nos.nl")])
+    chk("opkomend | beschouwingen tellen niet", "php2shell" in k, False)
+    k = keys([it("DigiD storing door lek bij leverancier", "security.nl"), it("Storing DigiD na hack verholpen", "nos.nl")])
+    chk("opkomend | algemene namen (DigiD) tellen niet", "digid" in k, False)
+    chk("google news | bronnaam achter de kop", re.sub(r"\s+[-–]\s+[^-–]{2,60}$", "", "FBI opnieuw getroffen door datalek - Dutch IT Channel").strip(), "FBI opnieuw getroffen door datalek")
+    n = 18 - len(fout)
+    for f in fout:
+        print("  ZELFTEST FOUT:", f, flush=True)
+    if fout:
+        raise RuntimeError(f"{len(fout)} van 18 voorbeelden fout: " + " | ".join(fout))
+    return [1] * n
 
 
 def _nt(t):
@@ -631,6 +713,11 @@ def main():
         o["cveinfo"] = [{k: byid[c].get(k) for k in ("id", "score", "desc", "names", "epss", "cwe")} for c in o["cves"] if c in byid]
 
     run("Archief", lambda: [archief(data)], [])
+    try:
+        bronbewaking()
+    except Exception as e:  # noqa: BLE001
+        print(f"bronbewaking: FOUT {e}", flush=True)
+    run("Zelftest", zelftest, [])
     data["status"] = STATUS
     with open(os.path.join(OUT, "dreigingsbeeld.json"), "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, separators=(",", ":"))
