@@ -346,6 +346,9 @@ def gnews_sov(days=30):
             src = it.find("source")
             dom = urllib.parse.urlparse(src.get("url", "")).netloc.replace("www.", "") if src is not None else "news.google.com"
             title = re.sub(r"\s+[-–]\s+[^-–]{2,60}$", "", (it.findtext("title") or "")).strip()
+            naam = (src.text or "").strip() if src is not None else ""
+            while naam and re.search(r"\s+[-–|]\s+" + re.escape(naam) + r"$", title, re.I):   # sommige koppen dragen de bronnaam twee keer
+                title = re.sub(r"\s+[-–|]\s+" + re.escape(naam) + r"$", "", title, flags=re.I).strip()
             raw.append({"title": title, "link": it.findtext("link") or "", "date": iso(parse_date(it.findtext("pubDate") or "")),
                         "desc": "", "domain": dom})
     raw = dedup(raw)
